@@ -21,6 +21,7 @@ html {
   min-height: 100%;
   background: #090e18;
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -30,10 +31,13 @@ body {
   color: var(--ink);
   background: #090e18;
   overflow-x: hidden;
+  touch-action: pan-y;
 }
 
 body.is-playing {
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
 button {
@@ -65,8 +69,8 @@ body.is-playing .game-stage {
   position: fixed;
   inset: 0;
   z-index: 20;
-  height: 100vh;
-  min-height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
 }
 
 body.is-playing .content-band {
@@ -151,6 +155,10 @@ body.is-playing .content-band {
   bottom: 18px;
   display: none;
   gap: 10px;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .touch-controls button,
@@ -484,39 +492,162 @@ h1 {
 }
 
 @media (max-width: 720px) {
+  .game-stage {
+    height: 100dvh;
+    min-height: 100dvh;
+  }
+
   .hud {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: calc(100vw - 138px);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: calc(100vw - 16px);
     max-width: none;
+    top: max(7px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    gap: 5px;
   }
 
   .hud-chip {
     min-width: 0;
-    padding: 7px 8px;
+    border-radius: 7px;
+    padding: 6px 7px;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.2);
+    backdrop-filter: blur(10px);
+  }
+
+  .hud-chip span {
+    font-size: 0.58rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hud-chip strong {
+    margin-top: 1px;
+    font-size: 0.98rem;
+    line-height: 1.05;
   }
 
   .hud-chip.phase {
     grid-column: 1 / -1;
     min-width: 0;
+    padding: 5px 7px;
+  }
+
+  .hud-chip.phase strong {
+    font-size: 0.86rem;
   }
 
   .touch-controls {
-    display: flex;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .touch-controls button {
+    min-height: 64px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 12px;
+    background: rgba(8, 17, 29, 0.62);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px rgba(124, 248, 185, 0.18), 0 14px 28px rgba(0, 0, 0, 0.24);
+    backdrop-filter: blur(12px);
+    font-size: 1.05rem;
+  }
+
+  #touch-jump {
+    background: linear-gradient(135deg, rgba(124, 248, 185, 0.82), rgba(120, 227, 255, 0.82));
+    color: #07111d;
   }
 
   .toast {
-    bottom: 92px;
+    top: calc(62px + env(safe-area-inset-top));
+    bottom: auto;
+    padding: 10px 12px;
+    font-size: 0.86rem;
   }
 
   .start-panel {
-    right: 14px;
-    bottom: 104px;
-    width: calc(100vw - 28px);
+    left: 10px;
+    right: 10px;
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    width: auto;
     padding: 14px;
+  }
+
+  .start-panel h1 {
+    max-width: 11ch;
+    font-size: clamp(2rem, 14vw, 3.2rem);
+  }
+
+  .intro {
+    font-size: 0.88rem;
+    line-height: 1.35;
+  }
+
+  .panel-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .primary-button,
+  .secondary-button {
+    width: 100%;
+  }
+
+  .top-actions {
+    top: auto;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .icon-button {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: rgba(9, 15, 27, 0.62);
+  }
+
+  .death-panel {
+    top: 44%;
+    width: calc(100vw - 24px);
+    padding: 15px;
+  }
+
+  .death-panel h2 {
+    font-size: clamp(1.8rem, 11vw, 2.8rem);
   }
 
   .booster-card {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 430px) {
+  .hud {
+    grid-template-columns: 1fr 0.95fr 0.72fr;
+    width: calc(100vw - 14px);
+  }
+
+  .hud-chip:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+
+  .hud-chip strong {
+    font-size: 0.9rem;
+  }
+
+  .hud-chip.phase {
+    display: none;
+  }
+
+  .touch-controls button {
+    min-height: 70px;
   }
 }

@@ -215,17 +215,21 @@ const game = {
 
 const resize = () => {
   game.dpr = Math.min(2, window.devicePixelRatio || 1);
-  game.width = window.innerWidth;
-  game.height = window.innerHeight;
+  const viewport = window.visualViewport;
+  game.width = Math.max(320, Math.floor(viewport?.width ?? window.innerWidth));
+  game.height = Math.max(520, Math.floor(viewport?.height ?? window.innerHeight));
   canvas.width = Math.floor(game.width * game.dpr);
   canvas.height = Math.floor(game.height * game.dpr);
   canvas.style.width = `${game.width}px`;
   canvas.style.height = `${game.height}px`;
   ctx.setTransform(game.dpr, 0, 0, game.dpr, 0, 0);
+  game.player.x = playerStartX();
   game.player.y = Math.min(game.player.y || floorY() - game.player.height, floorY() - game.player.height);
 };
 
-const floorY = () => game.height - 78;
+const isMobileViewport = () => game.width <= 720;
+const floorY = () => game.height - (isMobileViewport() ? 96 : 78);
+const playerStartX = () => Math.max(78, Math.min(160, game.width * 0.19));
 const clearedBotStage = () => Math.min(5, Math.max(1, save.completedLevels.length + 1));
 const activeLevel = () => (game.running || game.gameOverReason) ? game.currentLevel : LEVELS.find((level) => level.id === save.highestUnlockedLevel) ?? LEVELS[0];
 const runAtar = () => calculateAtar(game.runMarks, getLevelCap(game.currentLevel.id));
@@ -436,7 +440,7 @@ const startLevel = (levelId, endless) => {
   game.lastRunAtar = 0;
   game.lastRunLevelId = level.id;
   game.runStartedAt = performance.now();
-  game.player.x = 160;
+  game.player.x = playerStartX();
   game.player.y = floorY() - game.player.height;
   game.player.vy = 0;
   game.player.grounded = true;
@@ -731,13 +735,13 @@ const drawSky = () => {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, game.width, game.height);
 
-  const horizon = floorY() - 170;
+  const horizon = floorY() - (isMobileViewport() ? 260 : 170);
   ctx.fillStyle = "rgba(98, 160, 154, 0.12)";
-  ctx.fillRect(0, horizon + 96, game.width, 74);
+  ctx.fillRect(0, horizon + (isMobileViewport() ? 142 : 96), game.width, isMobileViewport() ? 118 : 74);
 
   for (let i = -1; i < Math.ceil(game.width / 260) + 2; i++) {
     const x = i * 270 - (game.skyOffset % 270);
-    drawCampusBlock(x, horizon + 42, 180, 110, i % 2 === 0 ? "#1c3444" : "#203a45");
+    drawCampusBlock(x, horizon + (isMobileViewport() ? 112 : 42), 180, isMobileViewport() ? 160 : 110, i % 2 === 0 ? "#1c3444" : "#203a45");
   }
 };
 
@@ -798,23 +802,25 @@ const drawRunnerMarks = () => {
   const subValue = `${runMarkPercent()}%`;
   const x = game.player.x + 48;
   const y = game.player.y - 28;
+  const mobile = isMobileViewport();
   ctx.save();
-  ctx.font = "900 12px Inter, sans-serif";
-  const labelWidth = Math.max(ctx.measureText(label).width, ctx.measureText(value).width, ctx.measureText(subValue).width) + 28;
-  rounded(x - labelWidth / 2, y - 38, labelWidth, 56, 8, "rgba(7, 17, 29, 0.88)");
+  ctx.font = mobile ? "900 10px Inter, sans-serif" : "900 12px Inter, sans-serif";
+  const labelWidth = Math.max(ctx.measureText(label).width, ctx.measureText(value).width, ctx.measureText(subValue).width) + (mobile ? 22 : 28);
+  const boxHeight = mobile ? 50 : 56;
+  rounded(x - labelWidth / 2, y - (mobile ? 34 : 38), labelWidth, boxHeight, 8, "rgba(7, 17, 29, 0.88)");
   ctx.strokeStyle = "rgba(124, 248, 185, 0.38)";
   ctx.lineWidth = 1;
-  ctx.strokeRect(x - labelWidth / 2 + 0.5, y - 37.5, labelWidth - 1, 55);
+  ctx.strokeRect(x - labelWidth / 2 + 0.5, y - (mobile ? 33.5 : 37.5), labelWidth - 1, boxHeight - 1);
   ctx.fillStyle = "#a9b8cc";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(label, x, y - 25);
+  ctx.fillText(label, x, y - (mobile ? 22 : 25));
   ctx.fillStyle = palette.gold;
-  ctx.font = "900 15px Inter, sans-serif";
-  ctx.fillText(value, x, y - 6);
+  ctx.font = mobile ? "900 13px Inter, sans-serif" : "900 15px Inter, sans-serif";
+  ctx.fillText(value, x, y - (mobile ? 5 : 6));
   ctx.fillStyle = palette.mint;
-  ctx.font = "900 13px Inter, sans-serif";
-  ctx.fillText(subValue, x, y + 10);
+  ctx.font = mobile ? "900 12px Inter, sans-serif" : "900 13px Inter, sans-serif";
+  ctx.fillText(subValue, x, y + (mobile ? 10 : 10));
   ctx.restore();
 };
 
@@ -968,6 +974,7 @@ const loop = (time) => {
 };
 
 window.addEventListener("resize", resize);
+window.visualViewport?.addEventListener("resize", resize);
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
   if (["ArrowUp", " ", "w", "W"].includes(event.key)) {
@@ -1007,8 +1014,14 @@ els.pauseButton.addEventListener("click", () => {
   els.pauseButton.textContent = game.paused ? ">" : "II";
 });
 els.restartButton.addEventListener("click", () => startLevel(game.currentLevel.id, game.endless));
-els.touchJump.addEventListener("pointerdown", jump);
-els.touchSlide.addEventListener("pointerdown", slide);
+els.touchJump.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  jump();
+});
+els.touchSlide.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  slide();
+});
 
 resize();
 renderAll();
