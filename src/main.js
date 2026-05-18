@@ -188,6 +188,7 @@ const game = {
   nextHazard: 620,
   hazardCursor: 0,
   lastTime: performance.now(),
+  lastPersistAt: 0,
   skyOffset: 0,
   groundOffset: 0,
   invincibleUntil: 0,
@@ -214,10 +215,10 @@ const game = {
 };
 
 const resize = () => {
-  game.dpr = Math.min(2, window.devicePixelRatio || 1);
   const viewport = window.visualViewport;
   game.width = Math.max(320, Math.floor(viewport?.width ?? window.innerWidth));
   game.height = Math.max(520, Math.floor(viewport?.height ?? window.innerHeight));
+  game.dpr = isMobileViewport() ? Math.min(1.35, window.devicePixelRatio || 1) : Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.floor(game.width * game.dpr);
   canvas.height = Math.floor(game.height * game.dpr);
   canvas.style.width = `${game.width}px`;
@@ -440,6 +441,7 @@ const startLevel = (levelId, endless) => {
   game.lastRunAtar = 0;
   game.lastRunLevelId = level.id;
   game.runStartedAt = performance.now();
+  game.lastPersistAt = performance.now();
   game.player.x = playerStartX();
   game.player.y = floorY() - game.player.height;
   game.player.vy = 0;
@@ -494,6 +496,18 @@ const slide = () => {
   game.slideUntil = performance.now() + 720;
 };
 
+const handleMobileTapZone = (event) => {
+  if (!isMobileViewport() || !game.running || game.paused) return;
+  if (event.target.closest("button, .start-panel, .death-panel, .level-card, .uni-card, .booster-card")) return;
+  event.preventDefault();
+  const y = event.clientY ?? event.touches?.[0]?.clientY ?? 0;
+  if (y < game.height * 0.52) {
+    jump();
+  } else {
+    slide();
+  }
+};
+
 const addScore = (amount, fromPickup) => {
   const boosterMultiplier = save.unlockedBoosters.reduce((total, id) => {
     const booster = ALL_BOOSTERS.find((entry) => entry.id === id);
@@ -508,9 +522,13 @@ const addScore = (amount, fromPickup) => {
   save.atar = save.highestAtar;
   if (game.currentLevel.id === 5 && runAtar() >= 99.95 && !save.victory) {
     winGame();
+    return;
   }
-  persist();
-  renderAll();
+  renderHud();
+  if (fromPickup || performance.now() - game.lastPersistAt > 1200) {
+    game.lastPersistAt = performance.now();
+    persist();
+  }
 };
 
 const spawnCollectible = () => {
@@ -975,6 +993,7 @@ const loop = (time) => {
 
 window.addEventListener("resize", resize);
 window.visualViewport?.addEventListener("resize", resize);
+document.querySelector("#play")?.addEventListener("pointerdown", handleMobileTapZone);
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
   if (["ArrowUp", " ", "w", "W"].includes(event.key)) {
