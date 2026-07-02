@@ -50,6 +50,23 @@ root.innerHTML = `
           <p class="eyebrow">Portfolio Prototype</p>
           <h1>ATAR Bot Runner</h1>
           <p class="intro">Run the school year as a study bot. Collect marks, dodge one-shot blockers, unlock boosters, then apply to universities after 99.95.</p>
+          <div class="how-to-play">
+            <div>
+              <span class="shape-icon square"></span>
+              <strong>Square blockers</strong>
+              <p>Jump over them. Sliding into these still ends the run.</p>
+            </div>
+            <div>
+              <span class="shape-icon wide"></span>
+              <strong>Wide blockers</strong>
+              <p>Slide under them. They sit across your lane.</p>
+            </div>
+            <div>
+              <span class="shape-icon pickup"></span>
+              <strong>Bright pickups</strong>
+              <p>Collect marks, score, boosters, and progress. Fill the level bar to move on.</p>
+            </div>
+          </div>
         </div>
         <div class="panel-actions">
           <button class="primary-button" id="play-button">Play Current Level</button>
@@ -897,18 +914,9 @@ const drawCollectible = (obj) => {
   ctx.strokeStyle = `${palette.mint}cc`;
   ctx.lineWidth = 2;
   ctx.strokeRect(-obj.size / 2 + 1, -obj.size / 2 + 1, obj.size - 2, obj.size - 2);
-  ctx.fillStyle = "rgba(124, 248, 185, 0.92)";
-  ctx.beginPath();
-  ctx.arc(obj.size / 2 - 12, -obj.size / 2 + 12, 9, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#07111d";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(obj.size / 2 - 16, -obj.size / 2 + 12);
-  ctx.lineTo(obj.size / 2 - 8, -obj.size / 2 + 12);
-  ctx.moveTo(obj.size / 2 - 12, -obj.size / 2 + 8);
-  ctx.lineTo(obj.size / 2 - 12, -obj.size / 2 + 16);
-  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.2)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-obj.size / 2 + 6, -obj.size / 2 + 6, obj.size - 12, obj.size - 12);
   ctx.fillStyle = obj.color;
   if (obj.shape === "book") {
     rounded(-24, -20, 48, 38, 7, obj.color);
@@ -998,17 +1006,6 @@ const drawHazard = (obj) => {
   ctx.strokeStyle = "rgba(7, 17, 29, 0.8)";
   ctx.lineWidth = 3;
   ctx.strokeRect(-w / 2 + 8, -h / 2 + 8, w - 16, h - 16);
-  if (obj.requiresSlide) {
-    ctx.fillStyle = "#07111d";
-    ctx.font = "900 9px Inter, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("SLIDE", 0, -h / 2 + 20);
-  } else if (obj.requiresJump) {
-    ctx.fillStyle = "#07111d";
-    ctx.font = "900 9px Inter, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("JUMP", 0, -h / 2 + 20);
-  }
   drawHazardIcon(obj);
   ctx.restore();
   drawObjectLabel(obj.label, obj.x, obj.y + obj.height / 2 + 15, obj.color, false);
