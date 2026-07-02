@@ -162,15 +162,15 @@ const collectibles = [
 ];
 
 const hazards = [
-  { kind: "burnout", label: "Burnout", icon: "!", color: "#ff5e6c", airborne: false },
-  { kind: "exam", label: "Exam", icon: "EX", color: "#ffb703", airborne: false },
-  { kind: "quizBlock", label: "Quiz", icon: "Q", color: "#66a6ff", airborne: false },
-  { kind: "zzz", label: "ZZZ", icon: "ZZZ", color: "#8f86ff", airborne: true },
-  { kind: "phone", label: "Phone", icon: "APP", color: "#95a5a6", airborne: true },
-  { kind: "late", label: "Late", icon: "LATE", color: "#ef8354", airborne: false },
-  { kind: "essayWall", label: "Essay", icon: "ESS", color: "#f78fb3", airborne: true },
-  { kind: "cram", label: "Cram", icon: "CRAM", color: "#c44569", airborne: false },
-  { kind: "doubt", label: "Doubt", icon: "?", color: "#778beb", airborne: true },
+  { kind: "burnout", label: "Burnout", icon: "!", color: "#ff5e6c", airborne: false, weight: 15 },
+  { kind: "exam", label: "Exam", icon: "EX", color: "#ffb703", airborne: false, weight: 14 },
+  { kind: "quizBlock", label: "Quiz", icon: "Q", color: "#66a6ff", airborne: false, weight: 12 },
+  { kind: "zzz", label: "ZZZ", icon: "ZZZ", color: "#8f86ff", airborne: true, requiresSlide: true, weight: 13 },
+  { kind: "phone", label: "Phone", icon: "APP", color: "#95a5a6", airborne: true, requiresSlide: true, weight: 11 },
+  { kind: "late", label: "Late", icon: "LATE", color: "#ef8354", airborne: false, weight: 10 },
+  { kind: "essayWall", label: "Essay", icon: "ESS", color: "#f78fb3", airborne: true, requiresSlide: true, weight: 10 },
+  { kind: "cram", label: "Cram", icon: "CRAM", color: "#c44569", airborne: false, weight: 9 },
+  { kind: "doubt", label: "Doubt", icon: "?", color: "#778beb", airborne: true, requiresJump: true, weight: 8 },
 ];
 
 const game = {
@@ -187,6 +187,8 @@ const game = {
   nextCollectible: 260,
   nextHazard: 620,
   hazardCursor: 0,
+  lastHazardKind: "",
+  lastHazardMove: "",
   lastTime: performance.now(),
   lastPersistAt: 0,
   skyOffset: 0,
@@ -430,6 +432,8 @@ const startLevel = (levelId, endless) => {
   game.nextCollectible = 220;
   game.nextHazard = 680;
   game.hazardCursor = 0;
+  game.lastHazardKind = "";
+  game.lastHazardMove = "";
   game.objects = [];
   game.particles = [];
   game.invincibleUntil = 0;
@@ -565,10 +569,10 @@ const maybeSpawnBooster = () => {
 };
 
 const spawnHazard = () => {
-  const hazardPattern = ["burnout", "zzz", "exam", "phone", "quizBlock", "essayWall", "late", "doubt", "cram", "zzz"];
-  const hazardKind = hazardPattern[game.hazardCursor % hazardPattern.length];
+  const hazard = chooseHazard();
   game.hazardCursor += 1;
-  const hazard = hazards.find((entry) => entry.kind === hazardKind) ?? hazards[0];
+  game.lastHazardKind = hazard.kind;
+  game.lastHazardMove = hazard.requiresSlide ? "slide" : hazard.requiresJump ? "jump" : "ground";
   const x = nextSpawnX(170);
   game.objects.push({
     type: "hazard",
@@ -578,6 +582,23 @@ const spawnHazard = () => {
     width: hazard.airborne ? 126 : 88,
     height: hazard.airborne ? 72 : 78,
   });
+};
+
+const chooseHazard = () => {
+  const pool = hazards.filter((hazard) => {
+    const move = hazard.requiresSlide ? "slide" : hazard.requiresJump ? "jump" : "ground";
+    if (hazard.kind === game.lastHazardKind) return false;
+    if (move === game.lastHazardMove && Math.random() < 0.52) return false;
+    return true;
+  });
+  const choices = pool.length ? pool : hazards;
+  const total = choices.reduce((sum, hazard) => sum + (hazard.weight ?? 1), 0);
+  let roll = Math.random() * total;
+  for (const hazard of choices) {
+    roll -= hazard.weight ?? 1;
+    if (roll <= 0) return hazard;
+  }
+  return choices[choices.length - 1] ?? hazards[0];
 };
 
 const collide = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -600,7 +621,7 @@ const hitHazard = (obj) => {
   if (now < game.invincibleUntil) return;
   if (now - game.runStartedAt < 1200) return;
   const sliding = now < game.slideUntil;
-  if (obj.airborne && sliding) {
+  if (obj.requiresSlide && sliding) {
     burst(obj.x, obj.y, palette.gold);
     addScore(520, true);
     showToast("Clean slide. Bonus marks banked.");
@@ -710,8 +731,10 @@ const update = (dt) => {
       const rect = obj.airborne
         ? { x: obj.x - obj.width / 2 + 24, y: obj.y - obj.height / 2 + 12, w: obj.width - 48, h: obj.height - 26 }
         : { x: obj.x - obj.width / 2 + 18, y: obj.y - obj.height / 2 + 10, w: obj.width - 36, h: obj.height - 22 };
-      const slideLaneOverlap = obj.airborne && pr.x < rect.x + rect.w && pr.x + pr.w > rect.x;
-      if (!obj.hit && (collide(pr, rect) || slideLaneOverlap)) {
+      const laneXOverlap = pr.x < rect.x + rect.w && pr.x + pr.w > rect.x;
+      const slideLaneOverlap = obj.requiresSlide && laneXOverlap;
+      const jumpLaneOverlap = obj.requiresJump && laneXOverlap && pr.y + pr.h > rect.y + rect.h - 6;
+      if (!obj.hit && (collide(pr, rect) || slideLaneOverlap || jumpLaneOverlap)) {
         obj.hit = true;
         hitHazard(obj);
       }
@@ -871,9 +894,21 @@ const drawCollectible = (obj) => {
   ctx.shadowBlur = 14;
   rounded(-obj.size / 2, -obj.size / 2, obj.size, obj.size, 16, `${obj.color}2e`);
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = `${obj.color}aa`;
+  ctx.strokeStyle = `${palette.mint}cc`;
   ctx.lineWidth = 2;
   ctx.strokeRect(-obj.size / 2 + 1, -obj.size / 2 + 1, obj.size - 2, obj.size - 2);
+  ctx.fillStyle = "rgba(124, 248, 185, 0.92)";
+  ctx.beginPath();
+  ctx.arc(obj.size / 2 - 12, -obj.size / 2 + 12, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#07111d";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(obj.size / 2 - 16, -obj.size / 2 + 12);
+  ctx.lineTo(obj.size / 2 - 8, -obj.size / 2 + 12);
+  ctx.moveTo(obj.size / 2 - 12, -obj.size / 2 + 8);
+  ctx.lineTo(obj.size / 2 - 12, -obj.size / 2 + 16);
+  ctx.stroke();
   ctx.fillStyle = obj.color;
   if (obj.shape === "book") {
     rounded(-24, -20, 48, 38, 7, obj.color);
@@ -946,18 +981,33 @@ const drawHazard = (obj) => {
   const h = obj.height;
   ctx.shadowColor = `${obj.color}77`;
   ctx.shadowBlur = 13;
-  rounded(-w / 2, -h / 2, w, h, obj.airborne ? 20 : 12, "rgba(7, 17, 29, 0.62)");
+  rounded(-w / 2, -h / 2, w, h, obj.airborne ? 20 : 12, "rgba(7, 17, 29, 0.72)");
   ctx.shadowBlur = 0;
   rounded(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, obj.airborne ? 16 : 9, obj.color);
+  ctx.fillStyle = "rgba(7,17,29,0.22)";
+  for (let sx = -w / 2 + 12; sx < w / 2 - 12; sx += 18) {
+    ctx.beginPath();
+    ctx.moveTo(sx, -h / 2 + 7);
+    ctx.lineTo(sx + 10, -h / 2 + 7);
+    ctx.lineTo(sx + 3, -h / 2 + 20);
+    ctx.lineTo(sx - 7, -h / 2 + 20);
+    ctx.closePath();
+    ctx.fill();
+  }
   rounded(-w / 2 + 14, -h / 2 + 13, w - 28, h - 30, 7, "rgba(255,255,255,0.18)");
   ctx.strokeStyle = "rgba(7, 17, 29, 0.8)";
   ctx.lineWidth = 3;
   ctx.strokeRect(-w / 2 + 8, -h / 2 + 8, w - 16, h - 16);
-  if (obj.airborne) {
+  if (obj.requiresSlide) {
     ctx.fillStyle = "#07111d";
     ctx.font = "900 9px Inter, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("SLIDE", 0, -h / 2 + 20);
+  } else if (obj.requiresJump) {
+    ctx.fillStyle = "#07111d";
+    ctx.font = "900 9px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("JUMP", 0, -h / 2 + 20);
   }
   drawHazardIcon(obj);
   ctx.restore();
