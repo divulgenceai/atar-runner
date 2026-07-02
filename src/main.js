@@ -788,28 +788,47 @@ const drawPlayer = () => {
   ctx.scale(sliding ? 1.15 : 1, sliding ? 0.66 : 1);
   ctx.translate(-48, -56);
   ctx.globalAlpha = now < game.invincibleUntil && Math.floor(now / 80) % 2 === 0 ? 0.45 : 1;
-  ctx.fillStyle = `${form.glow}44`;
-  ctx.beginPath();
-  ctx.arc(48, 66, 44, 0, Math.PI * 2);
-  ctx.fill();
 
-  rounded(22, 18, 52, 42, 12, form.shell);
-  rounded(16, 58, 64, 48, 13, "#25384a");
-  rounded(26, 66, 44, 28, 8, form.shell);
-  rounded(34, 30, 28, 14, 5, "#102033");
-  ctx.fillStyle = "#12151d";
+  ctx.shadowColor = `${form.glow}66`;
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = `${form.glow}3d`;
   ctx.beginPath();
-  ctx.arc(42, 37, 3, 0, Math.PI * 2);
-  ctx.arc(54, 37, 3, 0, Math.PI * 2);
+  ctx.ellipse(48, 72, 48, 42, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.shadowBlur = 0;
+
+  rounded(20, 15, 56, 46, 15, "#d7ecf8");
+  rounded(22, 18, 52, 42, 13, form.shell);
+  rounded(26, 23, 44, 14, 8, "rgba(255,255,255,0.2)");
+  rounded(14, 58, 68, 50, 16, "#1d2f42");
+  rounded(18, 62, 60, 42, 14, "#263c50");
+  rounded(27, 69, 42, 29, 10, form.shell);
+  rounded(34, 30, 28, 15, 6, "#101927");
+  ctx.fillStyle = "#050914";
+  ctx.beginPath();
+  ctx.arc(42, 37, 4, 0, Math.PI * 2);
+  ctx.arc(55, 37, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = `${form.accent}88`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(35, 50);
+  ctx.lineTo(61, 50);
+  ctx.stroke();
   ctx.fillStyle = form.accent;
   ctx.beginPath();
-  ctx.arc(48, 80, 11, 0, Math.PI * 2);
+  ctx.arc(48, 82, 12, 0, Math.PI * 2);
   ctx.fill();
-  rounded(20, 104, 20, 14, 7, "#101827");
-  rounded(56, 104, 20, 14, 7, "#101827");
-  rounded(12, 68, 8, 24, 4, form.accent);
-  rounded(76, 68, 8, 24, 4, form.accent);
+  ctx.fillStyle = "rgba(255,255,255,0.45)";
+  ctx.beginPath();
+  ctx.arc(44, 78, 4, 0, Math.PI * 2);
+  ctx.fill();
+  rounded(18, 104, 22, 15, 8, "#0b1322");
+  rounded(56, 104, 22, 15, 8, "#0b1322");
+  rounded(9, 68, 11, 27, 6, form.accent);
+  rounded(76, 68, 11, 27, 6, form.accent);
+  rounded(7, 75, 9, 22, 5, "#86f7ff");
+  rounded(80, 75, 9, 22, 5, "#86f7ff");
   ctx.restore();
 };
 
@@ -848,11 +867,31 @@ const drawCollectible = (obj) => {
   const y = obj.y + bob;
   ctx.save();
   ctx.translate(x, y);
-  ctx.fillStyle = `${obj.color}44`;
-  rounded(-obj.size / 2, -obj.size / 2, obj.size, obj.size, 14, `${obj.color}33`);
+  ctx.shadowColor = `${obj.color}88`;
+  ctx.shadowBlur = 14;
+  rounded(-obj.size / 2, -obj.size / 2, obj.size, obj.size, 16, `${obj.color}2e`);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = `${obj.color}aa`;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-obj.size / 2 + 1, -obj.size / 2 + 1, obj.size - 2, obj.size - 2);
   ctx.fillStyle = obj.color;
-  if (obj.shape === "book") rounded(-21, -19, 42, 36, 7, obj.color);
-  if (obj.shape === "card") rounded(-23, -18, 46, 36, 7, obj.color);
+  if (obj.shape === "book") {
+    rounded(-24, -20, 48, 38, 7, obj.color);
+    rounded(-2, -20, 4, 38, 2, "rgba(7,17,29,0.25)");
+    ctx.strokeStyle = "rgba(7,17,29,0.28)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-16, -8);
+    ctx.lineTo(-5, -8);
+    ctx.moveTo(7, -8);
+    ctx.lineTo(18, -8);
+    ctx.stroke();
+  }
+  if (obj.shape === "card") {
+    rounded(-24, -18, 48, 36, 8, obj.color);
+    rounded(-17, -10, 34, 6, 3, "rgba(7,17,29,0.28)");
+    rounded(-17, 4, 22, 5, 3, "rgba(7,17,29,0.22)");
+  }
   if (obj.shape === "circle") {
     ctx.beginPath();
     ctx.arc(0, 0, 21, 0, Math.PI * 2);
@@ -870,14 +909,26 @@ const drawCollectible = (obj) => {
     ctx.fill();
   }
   if (obj.shape === "chat") {
-    rounded(-23, -17, 46, 34, 8, obj.color);
+    rounded(-24, -18, 48, 36, 10, obj.color);
     ctx.beginPath();
     ctx.moveTo(-6, 15);
     ctx.lineTo(-18, 27);
     ctx.lineTo(2, 17);
     ctx.fill();
+    ctx.fillStyle = "rgba(7,17,29,0.26)";
+    ctx.beginPath();
+    ctx.arc(-10, 0, 3, 0, Math.PI * 2);
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.arc(10, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
   }
-  if (obj.shape === "paper") rounded(-16, -24, 32, 45, 4, obj.color);
+  if (obj.shape === "paper") {
+    rounded(-18, -25, 36, 48, 4, obj.color);
+    ctx.fillStyle = "rgba(7,17,29,0.22)";
+    ctx.fillRect(-10, -13, 20, 3);
+    ctx.fillRect(-10, -4, 20, 3);
+    ctx.fillRect(-10, 5, 14, 3);
+  }
   if (obj.shape === "star") drawStar(0, 0, 14, 27, 5, obj.color);
   ctx.fillStyle = "#07111d";
   ctx.font = "900 12px Inter, sans-serif";
@@ -893,11 +944,14 @@ const drawHazard = (obj) => {
   ctx.translate(obj.x, obj.y);
   const w = obj.width;
   const h = obj.height;
-  rounded(-w / 2, -h / 2, w, h, obj.airborne ? 18 : 10, "rgba(7, 17, 29, 0.58)");
-  rounded(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, obj.airborne ? 14 : 8, obj.color);
-  rounded(-w / 2 + 14, -h / 2 + 14, w - 28, h - 28, 6, "rgba(255,255,255,0.16)");
-  ctx.strokeStyle = "#111827";
-  ctx.lineWidth = 4;
+  ctx.shadowColor = `${obj.color}77`;
+  ctx.shadowBlur = 13;
+  rounded(-w / 2, -h / 2, w, h, obj.airborne ? 20 : 12, "rgba(7, 17, 29, 0.62)");
+  ctx.shadowBlur = 0;
+  rounded(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, obj.airborne ? 16 : 9, obj.color);
+  rounded(-w / 2 + 14, -h / 2 + 13, w - 28, h - 30, 7, "rgba(255,255,255,0.18)");
+  ctx.strokeStyle = "rgba(7, 17, 29, 0.8)";
+  ctx.lineWidth = 3;
   ctx.strokeRect(-w / 2 + 8, -h / 2 + 8, w - 16, h - 16);
   if (obj.airborne) {
     ctx.fillStyle = "#07111d";
@@ -905,13 +959,121 @@ const drawHazard = (obj) => {
     ctx.textAlign = "center";
     ctx.fillText("SLIDE", 0, -h / 2 + 20);
   }
+  drawHazardIcon(obj);
+  ctx.restore();
+  drawObjectLabel(obj.label, obj.x, obj.y + obj.height / 2 + 15, obj.color, false);
+};
+
+const drawHazardIcon = (obj) => {
   ctx.fillStyle = "#111827";
+  ctx.strokeStyle = "#111827";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (obj.kind === "burnout") {
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.bezierCurveTo(24, -4, 16, 22, 0, 26);
+    ctx.bezierCurveTo(-18, 12, -10, -4, -18, -18);
+    ctx.bezierCurveTo(-6, -12, -6, -24, 0, -24);
+    ctx.fill();
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.bezierCurveTo(9, 2, 6, 13, -1, 17);
+    ctx.bezierCurveTo(-9, 8, -2, 3, 0, -7);
+    ctx.fill();
+    return;
+  }
+
+  if (obj.kind === "exam" || obj.kind === "quizBlock") {
+    rounded(-22, -25, 44, 50, 5, "#111827");
+    rounded(-15, -17, 30, 7, 3, "rgba(255,255,255,0.58)");
+    rounded(-15, -3, 24, 5, 3, "rgba(255,255,255,0.42)");
+    rounded(-15, 10, 18, 5, 3, "rgba(255,255,255,0.35)");
+    ctx.fillStyle = obj.kind === "exam" ? "#ffd166" : "#78e3ff";
+    ctx.font = "900 14px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(obj.kind === "exam" ? "EX" : "Q", 0, 1);
+    return;
+  }
+
+  if (obj.kind === "zzz") {
+    ctx.font = "900 20px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Z", -16, 8);
+    ctx.font = "900 26px Inter, sans-serif";
+    ctx.fillText("Z", 2, -4);
+    ctx.font = "900 17px Inter, sans-serif";
+    ctx.fillText("Z", 21, -18);
+    return;
+  }
+
+  if (obj.kind === "phone") {
+    rounded(-17, -25, 34, 50, 7, "#111827");
+    rounded(-11, -16, 22, 29, 4, "rgba(255,255,255,0.26)");
+    ctx.fillStyle = "#78e3ff";
+    ctx.beginPath();
+    ctx.arc(0, 19, 3, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  if (obj.kind === "essayWall") {
+    rounded(-26, -19, 52, 38, 6, "#111827");
+    ctx.strokeStyle = "rgba(255,255,255,0.48)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-15, -7);
+    ctx.lineTo(15, -7);
+    ctx.moveTo(-15, 4);
+    ctx.lineTo(10, 4);
+    ctx.moveTo(-15, 15);
+    ctx.lineTo(4, 15);
+    ctx.stroke();
+    return;
+  }
+
+  if (obj.kind === "late") {
+    ctx.beginPath();
+    ctx.arc(0, 0, 23, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -13);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(11, 7);
+    ctx.stroke();
+    return;
+  }
+
+  if (obj.kind === "cram") {
+    for (let i = 0; i < 3; i++) {
+      rounded(-24 + i * 10, -18 + i * 7, 34, 26, 5, i === 2 ? "#111827" : "rgba(17,24,39,0.82)");
+    }
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "900 11px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("!!!", 4, 3);
+    return;
+  }
+
+  if (obj.kind === "doubt") {
+    ctx.font = "900 36px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("?", 0, 2);
+    return;
+  }
+
   ctx.font = obj.icon.length > 3 ? "900 11px Inter, sans-serif" : "900 16px Inter, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(obj.icon, 0, 0);
-  ctx.restore();
-  drawObjectLabel(obj.label, obj.x, obj.y + obj.height / 2 + 15, obj.color, false);
 };
 
 const drawParticles = () => {
