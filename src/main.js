@@ -230,8 +230,17 @@ const game = {
     grounded: true,
     botStage: 1,
     jumpsLeft: 2,
+    lastJumpAt: -Infinity,
+    lastGroundedAt: performance.now(),
+    jumpBufferUntil: 0,
   },
 };
+
+const JUMP_BUFFER_MS = 130;
+const DOUBLE_JUMP_GUARD_MS = 45;
+const COYOTE_TIME_MS = 90;
+const FIRST_JUMP_VELOCITY = -735;
+const SECOND_JUMP_VELOCITY = -625;
 
 const resize = () => {
   const viewport = window.visualViewport;
@@ -468,6 +477,9 @@ const startLevel = (levelId, endless) => {
   game.player.vy = 0;
   game.player.grounded = true;
   game.player.jumpsLeft = 2;
+  game.player.lastJumpAt = -Infinity;
+  game.player.lastGroundedAt = performance.now();
+  game.player.jumpBufferUntil = 0;
   game.player.botStage = endless ? save.favoriteCharacter : level.id;
   els.startPanel.classList.add("hidden");
   showToast(endless ? "Endless mode: university multiplier is active." : `${level.name} started.`);
@@ -505,11 +517,24 @@ const winGame = () => {
   showLevelComplete(true);
 };
 
-const jump = () => {
-  if (!game.running || game.paused || game.player.jumpsLeft <= 0) return;
-  game.player.vy = game.player.grounded ? -700 : -610;
+const consumeJump = (now) => {
+  const canUseGroundJump = game.player.grounded || now - game.player.lastGroundedAt <= COYOTE_TIME_MS;
+  const isFirstJump = game.player.jumpsLeft === 2 && canUseGroundJump;
+  const isDoubleJump = game.player.jumpsLeft === 1 && now - game.player.lastJumpAt >= DOUBLE_JUMP_GUARD_MS;
+  if (!isFirstJump && !isDoubleJump) return false;
+
+  game.player.vy = isFirstJump ? FIRST_JUMP_VELOCITY : SECOND_JUMP_VELOCITY;
   game.player.grounded = false;
   game.player.jumpsLeft -= 1;
+  game.player.lastJumpAt = now;
+  game.player.jumpBufferUntil = 0;
+  return true;
+};
+
+const jump = () => {
+  if (!game.running || game.paused) return;
+  const now = performance.now();
+  if (!consumeJump(now)) game.player.jumpBufferUntil = now + JUMP_BUFFER_MS;
 };
 
 const slide = () => {
@@ -712,6 +737,9 @@ const burst = (x, y, color) => {
 
 const update = (dt) => {
   if (!game.running || game.paused) return;
+  const now = performance.now();
+  if (game.player.jumpBufferUntil > now) consumeJump(now);
+  else game.player.jumpBufferUntil = 0;
   game.distance += game.speed * dt;
   game.speed = Math.min(game.endless ? 900 : 760, game.speed + dt * (game.endless ? 10 : 9 + game.currentLevel.id * 1.3));
   game.skyOffset += game.speed * dt * 0.12;
@@ -719,10 +747,12 @@ const update = (dt) => {
   game.player.vy += 1650 * dt;
   game.player.y += game.player.vy * dt;
   if (game.player.y >= floorY() - game.player.height) {
+    const justLanded = !game.player.grounded;
     game.player.y = floorY() - game.player.height;
     game.player.vy = 0;
     game.player.grounded = true;
-    game.player.jumpsLeft = 2;
+    game.player.lastGroundedAt = now;
+    if (justLanded) game.player.jumpsLeft = 2;
   }
 
   if (game.distance > game.nextCollectible) {
@@ -1193,7 +1223,7 @@ const drawStar = (x, y, inner, outer, points, color) => {
 };
 
 const loop = (time) => {
-  const dt = Math.min(0.033, (time - game.lastTime) / 1000);
+  const dt = Math.min(0.025, (time - game.lastTime) / 1000);
   game.lastTime = time;
   update(dt);
   draw();
@@ -1202,14 +1232,14 @@ const loop = (time) => {
 
 window.addEventListener("resize", resize);
 window.visualViewport?.addEventListener("resize", resize);
-document.querySelector("#play")?.addEventListener("pointerdown", handleMobileTapZone);
+document.querySelector("#play")?.addEventListener("pointerdown", handleMobileTapZone, { passive: false });
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
-  if (["ArrowUp", " ", "w", "W"].includes(event.key)) {
+  if (["ArrowUp", "KeyW", "Space"].includes(event.code)) {
     event.preventDefault();
     jump();
   }
-  if (["ArrowDown", "Shift", "s", "S"].includes(event.key)) {
+  if (["ArrowDown", "ShiftLeft", "ShiftRight", "KeyS"].includes(event.code)) {
     event.preventDefault();
     slide();
   }
@@ -1245,11 +1275,11 @@ els.restartButton.addEventListener("click", () => startLevel(game.currentLevel.i
 els.touchJump.addEventListener("pointerdown", (event) => {
   event.preventDefault();
   jump();
-});
+}, { passive: false });
 els.touchSlide.addEventListener("pointerdown", (event) => {
   event.preventDefault();
   slide();
-});
+}, { passive: false });
 
 resize();
 renderAll();
