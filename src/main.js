@@ -41,6 +41,7 @@ root.innerHTML = `
         <button class="icon-button" id="pause-button" aria-label="Pause or resume game" title="Pause or resume">II</button>
         <button class="icon-button" id="restart-button" aria-label="Restart current run" title="Restart">R</button>
       </div>
+      <div class="pause-badge hidden" id="pause-badge">Paused <span>Press P or Esc to resume</span></div>
       <div class="touch-controls">
         <button id="touch-slide">Slide</button>
         <button id="touch-jump">Jump</button>
@@ -67,6 +68,7 @@ root.innerHTML = `
               <p>Collect marks, score, boosters, and progress. Fill the level bar to move on.</p>
             </div>
           </div>
+          <p class="controls-hint"><strong>Controls</strong> Space / W / Up: double jump &nbsp; S / Down / Shift: slide &nbsp; P / Esc: pause &nbsp; R: restart</p>
         </div>
         <div class="panel-actions">
           <button class="primary-button" id="play-button">Play Current Level</button>
@@ -130,6 +132,7 @@ const els = {
   menuButton: document.querySelector("#menu-button"),
   endlessButton: document.querySelector("#endless-button"),
   pauseButton: document.querySelector("#pause-button"),
+  pauseBadge: document.querySelector("#pause-badge"),
   restartButton: document.querySelector("#restart-button"),
   touchJump: document.querySelector("#touch-jump"),
   touchSlide: document.querySelector("#touch-slide"),
@@ -179,14 +182,14 @@ const collectibles = [
 ];
 
 const hazards = [
-  { kind: "burnout", label: "Burnout", icon: "!", color: "#ff5e6c", airborne: false, weight: 15 },
-  { kind: "exam", label: "Exam", icon: "EX", color: "#ffb703", airborne: false, weight: 14 },
-  { kind: "quizBlock", label: "Quiz", icon: "Q", color: "#66a6ff", airborne: false, weight: 12 },
+  { kind: "burnout", label: "Burnout", icon: "!", color: "#ff5e6c", airborne: false, requiresJump: true, weight: 15 },
+  { kind: "exam", label: "Exam", icon: "EX", color: "#ffb703", airborne: false, requiresJump: true, weight: 14 },
+  { kind: "quizBlock", label: "Quiz", icon: "Q", color: "#66a6ff", airborne: false, requiresJump: true, weight: 12 },
   { kind: "zzz", label: "ZZZ", icon: "ZZZ", color: "#8f86ff", airborne: true, requiresSlide: true, weight: 13 },
   { kind: "phone", label: "Phone", icon: "APP", color: "#95a5a6", airborne: true, requiresSlide: true, weight: 11 },
-  { kind: "late", label: "Late", icon: "LATE", color: "#ef8354", airborne: false, weight: 10 },
+  { kind: "late", label: "Late", icon: "LATE", color: "#ef8354", airborne: false, requiresJump: true, weight: 10 },
   { kind: "essayWall", label: "Essay", icon: "ESS", color: "#f78fb3", airborne: true, requiresSlide: true, weight: 10 },
-  { kind: "cram", label: "Cram", icon: "CRAM", color: "#c44569", airborne: false, weight: 9 },
+  { kind: "cram", label: "Cram", icon: "CRAM", color: "#c44569", airborne: false, requiresJump: true, weight: 9 },
   { kind: "doubt", label: "Doubt", icon: "?", color: "#778beb", airborne: true, requiresJump: true, weight: 8 },
 ];
 
@@ -220,7 +223,10 @@ const game = {
   lastRunAtar: 0,
   lastRunLevelId: 1,
   particles: [],
+  rings: [],
   objects: [],
+  cameraShake: 0,
+  lastDustAt: 0,
   player: {
     x: 160,
     y: 0,
@@ -233,6 +239,8 @@ const game = {
     lastJumpAt: -Infinity,
     lastGroundedAt: performance.now(),
     jumpBufferUntil: 0,
+    squashUntil: 0,
+    secondJumpUntil: 0,
   },
 };
 
@@ -453,6 +461,9 @@ const startLevel = (levelId, endless) => {
   game.endless = endless;
   game.running = true;
   game.paused = false;
+  els.pauseBadge.classList.add("hidden");
+  els.pauseButton.textContent = "II";
+  els.pauseButton.setAttribute("aria-pressed", "false");
   game.distance = 0;
   game.speed = endless ? 500 : level.speed;
   game.nextCollectible = 220;
@@ -462,6 +473,9 @@ const startLevel = (levelId, endless) => {
   game.lastHazardMove = "";
   game.objects = [];
   game.particles = [];
+  game.rings = [];
+  game.cameraShake = 0;
+  game.lastDustAt = 0;
   game.invincibleUntil = 0;
   game.slideUntil = 0;
   game.levelStartScore = save.score;
@@ -480,6 +494,8 @@ const startLevel = (levelId, endless) => {
   game.player.lastJumpAt = -Infinity;
   game.player.lastGroundedAt = performance.now();
   game.player.jumpBufferUntil = 0;
+  game.player.squashUntil = 0;
+  game.player.secondJumpUntil = 0;
   game.player.botStage = endless ? save.favoriteCharacter : level.id;
   els.startPanel.classList.add("hidden");
   showToast(endless ? "Endless mode: university multiplier is active." : `${level.name} started.`);
@@ -528,6 +544,12 @@ const consumeJump = (now) => {
   game.player.jumpsLeft -= 1;
   game.player.lastJumpAt = now;
   game.player.jumpBufferUntil = 0;
+  game.player.squashUntil = now + 120;
+  if (isDoubleJump) {
+    game.player.secondJumpUntil = now + 360;
+    ring(game.player.x + 48, game.player.y + 56, palette.cyan, 44);
+    burst(game.player.x + 48, game.player.y + 78, palette.cyan, 8, 0.32);
+  }
   return true;
 };
 
@@ -540,17 +562,61 @@ const jump = () => {
 const slide = () => {
   if (!game.running || game.paused || !game.player.grounded) return;
   game.slideUntil = performance.now() + 720;
+  game.player.squashUntil = performance.now() + 180;
 };
+
+const flashControl = (element) => {
+  if (!element) return;
+  element.classList.remove("pressed");
+  void element.offsetWidth;
+  element.classList.add("pressed");
+  window.setTimeout(() => element.classList.remove("pressed"), 130);
+};
+
+const setPaused = (paused) => {
+  if (!game.running) return;
+  game.paused = paused;
+  els.pauseButton.textContent = paused ? ">" : "II";
+  els.pauseButton.setAttribute("aria-pressed", String(paused));
+  els.pauseBadge.classList.toggle("hidden", !paused);
+};
+
+const performAction = (action) => {
+  if (action === "jump") {
+    flashControl(els.touchJump);
+    jump();
+  } else if (action === "slide") {
+    flashControl(els.touchSlide);
+    slide();
+  } else if (action === "pause") {
+    setPaused(!game.paused);
+  } else if (action === "restart" && game.running) {
+    startLevel(game.currentLevel.id, game.endless);
+  } else if (action === "confirm") {
+    if (game.overlayMode === "death" || game.overlayMode === "complete" || game.overlayMode === "victory") els.retryButton.click();
+    else if (!game.running) els.playButton.click();
+  }
+};
+
+const KEY_ACTIONS = new Map([
+  ["Space", "jump"], ["KeyW", "jump"], ["ArrowUp", "jump"],
+  ["KeyS", "slide"], ["ArrowDown", "slide"], ["ShiftLeft", "slide"], ["ShiftRight", "slide"],
+  ["KeyP", "pause"], ["Escape", "pause"],
+  ["KeyR", "restart"], ["Enter", "confirm"],
+]);
 
 const handleMobileTapZone = (event) => {
   if (!isMobileViewport() || !game.running || game.paused) return;
   if (event.target.closest("button, .start-panel, .death-panel, .level-card, .uni-card, .booster-card")) return;
   event.preventDefault();
+  if (event.pointerId != null && event.currentTarget?.setPointerCapture) {
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+  }
   const y = event.clientY ?? event.touches?.[0]?.clientY ?? 0;
   if (y < game.height * 0.52) {
-    jump();
+    performAction("jump");
   } else {
-    slide();
+    performAction("slide");
   }
 };
 
@@ -582,14 +648,28 @@ const spawnCollectible = () => {
   const item = booster ? { kind: "booster", value: 0, color: "#cdb4db", shape: "star", boosterId: booster.id, label: booster.symbol } : weightedCollectible();
   const lanes = [floorY() - 62, floorY() - 150, floorY() - 250];
   const x = nextSpawnX(140);
+  const laneIndex = Math.floor(Math.random() * lanes.length);
   game.objects.push({
     type: "collectible",
     ...item,
     x,
-    y: booster ? floorY() - 190 : lanes[Math.floor(Math.random() * lanes.length)],
+    y: booster ? floorY() - 190 : lanes[laneIndex],
     size: booster ? 68 : 62,
     phase: Math.random() * Math.PI,
   });
+  if (!booster && Math.random() < 0.28) {
+    const chainLength = Math.random() < 0.25 ? 2 : 1;
+    for (let i = 1; i <= chainLength; i += 1) {
+      game.objects.push({
+        type: "collectible",
+        ...item,
+        x: x + i * 86,
+        y: lanes[(laneIndex + i) % lanes.length],
+        size: 56,
+        phase: Math.random() * Math.PI,
+      });
+    }
+  }
 };
 
 const weightedCollectible = () => {
@@ -646,7 +726,8 @@ const chooseHazard = () => {
 const collide = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 const collectObject = (obj) => {
-  burst(obj.x, obj.y, obj.color);
+  burst(obj.x, obj.y, obj.color, 16, 0.55);
+  ring(obj.x, obj.y, obj.color, 58);
   if (obj.kind === "booster") {
     save.unlockedBoosters = Array.from(new Set([...save.unlockedBoosters, obj.boosterId]));
     const booster = ALL_BOOSTERS.find((entry) => entry.id === obj.boosterId);
@@ -670,7 +751,8 @@ const hitHazard = (obj) => {
     return;
   }
   game.invincibleUntil = now + 1250;
-  burst(game.player.x + 40, game.player.y + 40, palette.rose);
+  game.cameraShake = 13;
+  burst(game.player.x + 40, game.player.y + 40, palette.rose, 24, 0.7);
   endRun(`${obj.label} ended the run.`);
 };
 
@@ -678,6 +760,7 @@ const endRun = (reason) => {
   game.lastRunAtar = runAtar();
   game.lastRunLevelId = game.currentLevel.id;
   game.running = false;
+  els.pauseBadge.classList.add("hidden");
   game.gameOverReason = reason;
   game.overlayMode = "death";
   persist();
@@ -692,6 +775,7 @@ const endRun = (reason) => {
 
 const showLevelComplete = (victory) => {
   game.overlayMode = victory ? "victory" : "complete";
+  els.pauseBadge.classList.add("hidden");
   els.startPanel.classList.add("hidden");
   els.deathPanel.classList.remove("hidden");
   els.deathTitle.textContent = victory ? "99.95 Achieved" : "Level Complete";
@@ -722,17 +806,23 @@ const nextSpawnX = (gap) => {
   return x;
 };
 
-const burst = (x, y, color) => {
-  for (let i = 0; i < 18; i++) {
+const burst = (x, y, color, count = 18, life = 0.55) => {
+  for (let i = 0; i < count; i++) {
     game.particles.push({
       x,
       y,
       vx: (Math.random() - 0.5) * 260,
       vy: (Math.random() - 0.7) * 220,
-      life: 0.55,
+      life,
+      maxLife: life,
+      size: 2 + Math.random() * 4,
       color,
     });
   }
+};
+
+const ring = (x, y, color, maxRadius = 52) => {
+  game.rings.push({ x, y, color, radius: 8, maxRadius, life: 0.38, maxLife: 0.38 });
 };
 
 const update = (dt) => {
@@ -752,7 +842,25 @@ const update = (dt) => {
     game.player.vy = 0;
     game.player.grounded = true;
     game.player.lastGroundedAt = now;
-    if (justLanded) game.player.jumpsLeft = 2;
+    if (justLanded) {
+      game.player.jumpsLeft = 2;
+      game.player.squashUntil = now + 150;
+      burst(game.player.x + 48, floorY() - 5, "#9adbe8", 7, 0.3);
+    }
+  }
+
+  if (game.player.grounded && now - game.lastDustAt > Math.max(90, 170 - game.speed * 0.08)) {
+    game.lastDustAt = now;
+    game.particles.push({
+      x: game.player.x + 24 + Math.random() * 20,
+      y: floorY() - 4,
+      vx: -45 - Math.random() * 55,
+      vy: -18 - Math.random() * 25,
+      life: 0.28,
+      maxLife: 0.28,
+      size: 2 + Math.random() * 3,
+      color: "#78e3ff",
+    });
   }
 
   if (game.distance > game.nextCollectible) {
@@ -796,6 +904,12 @@ const update = (dt) => {
     p.life -= dt;
   });
   game.particles = game.particles.filter((p) => p.life > 0);
+  game.rings.forEach((r) => {
+    r.radius += (r.maxRadius - r.radius) * Math.min(1, dt * 14);
+    r.life -= dt;
+  });
+  game.rings = game.rings.filter((r) => r.life > 0);
+  game.cameraShake = Math.max(0, game.cameraShake - dt * 48);
 
   const passiveScore = Math.floor(game.levelStartScore + game.distance * (game.endless ? 0.035 : 0.018));
   if (passiveScore > save.score) addScore(Math.min(3, passiveScore - save.score), false);
@@ -806,12 +920,18 @@ const update = (dt) => {
 
 const draw = () => {
   ctx.clearRect(0, 0, game.width, game.height);
+  const shakeX = game.cameraShake ? (Math.random() - 0.5) * game.cameraShake : 0;
+  const shakeY = game.cameraShake ? (Math.random() - 0.5) * game.cameraShake * 0.55 : 0;
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
   drawSky();
   drawGround();
   game.objects.forEach((obj) => obj.type === "collectible" ? drawCollectible(obj) : drawHazard(obj));
   drawPlayer();
   drawRunnerMarks();
   drawParticles();
+  drawRings();
+  ctx.restore();
   drawProgress();
 };
 
@@ -850,12 +970,27 @@ const drawGround = () => {
 const drawPlayer = () => {
   const now = performance.now();
   const sliding = now < game.slideUntil;
+  const airborne = !game.player.grounded;
   const form = botForms[game.player.botStage] ?? botForms[1];
   const x = game.player.x;
-  const y = game.player.y + (sliding ? 34 : 0);
+  const runPhase = now / Math.max(72, 150 - game.speed * 0.08);
+  const runBob = game.player.grounded && !sliding ? Math.abs(Math.sin(runPhase)) * 3 : 0;
+  const squash = now < game.player.squashUntil ? (game.player.squashUntil - now) / 180 : 0;
+  const doubleJumpTilt = now < game.player.secondJumpUntil ? Math.sin((game.player.secondJumpUntil - now) / 360 * Math.PI) * -0.13 : 0;
+  const y = game.player.y + (sliding ? 34 : runBob);
+
+  ctx.save();
+  ctx.globalAlpha = 0.26;
+  ctx.fillStyle = "#020711";
+  ctx.beginPath();
+  ctx.ellipse(x + 48, floorY() + 4, sliding ? 48 : airborne ? 25 : 38, airborne ? 5 : 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   ctx.save();
   ctx.translate(x + 48, y + 56);
-  ctx.scale(sliding ? 1.15 : 1, sliding ? 0.66 : 1);
+  ctx.rotate(doubleJumpTilt);
+  ctx.scale(sliding ? 1.15 : 1 + squash * 0.08, sliding ? 0.66 : 1 - squash * 0.1);
   ctx.translate(-48, -56);
   ctx.globalAlpha = now < game.invincibleUntil && Math.floor(now / 80) % 2 === 0 ? 0.45 : 1;
 
@@ -899,6 +1034,18 @@ const drawPlayer = () => {
   rounded(76, 68, 11, 27, 6, form.accent);
   rounded(7, 75, 9, 22, 5, "#86f7ff");
   rounded(80, 75, 9, 22, 5, "#86f7ff");
+  if (airborne) {
+    const jet = 9 + Math.sin(now / 45) * 3;
+    ctx.fillStyle = form.accent;
+    ctx.beginPath();
+    ctx.moveTo(24, 112);
+    ctx.lineTo(31, 112 + jet);
+    ctx.lineTo(37, 112);
+    ctx.moveTo(59, 112);
+    ctx.lineTo(66, 112 + jet);
+    ctx.lineTo(73, 112);
+    ctx.fill();
+  }
   ctx.restore();
 };
 
@@ -932,11 +1079,13 @@ const drawRunnerMarks = () => {
 };
 
 const drawCollectible = (obj) => {
-  const bob = Math.sin(performance.now() / 260 + obj.phase) * 8;
+  const now = performance.now();
+  const bob = Math.sin(now / 260 + obj.phase) * 8;
   const x = obj.x;
   const y = obj.y + bob;
   ctx.save();
   ctx.translate(x, y);
+  ctx.rotate(Math.sin(now / 420 + obj.phase) * 0.045);
   ctx.shadowColor = `${obj.color}88`;
   ctx.shadowBlur = 14;
   rounded(-obj.size / 2, -obj.size / 2, obj.size, obj.size, 16, `${obj.color}2e`);
@@ -947,6 +1096,10 @@ const drawCollectible = (obj) => {
   ctx.strokeStyle = "rgba(255,255,255,0.2)";
   ctx.lineWidth = 1;
   ctx.strokeRect(-obj.size / 2 + 6, -obj.size / 2 + 6, obj.size - 12, obj.size - 12);
+  ctx.fillStyle = "rgba(255,255,255,0.42)";
+  ctx.beginPath();
+  ctx.arc(-obj.size * 0.22, -obj.size * 0.22, 3 + Math.sin(now / 170 + obj.phase) * 1.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = obj.color;
   if (obj.shape === "book") {
     rounded(-24, -20, 48, 38, 7, obj.color);
@@ -1015,6 +1168,8 @@ const drawCollectible = (obj) => {
 const drawHazard = (obj) => {
   ctx.save();
   ctx.translate(obj.x, obj.y);
+  const warningPulse = 1 + Math.max(0, Math.sin(performance.now() / 115 + obj.x * 0.01)) * 0.018;
+  ctx.scale(warningPulse, warningPulse);
   const w = obj.width;
   const h = obj.height;
   ctx.shadowColor = `${obj.color}77`;
@@ -1155,11 +1310,23 @@ const drawHazardIcon = (obj) => {
 
 const drawParticles = () => {
   game.particles.forEach((p) => {
-    ctx.globalAlpha = Math.max(0, p.life / 0.55);
+    ctx.globalAlpha = Math.max(0, p.life / (p.maxLife || 0.55));
     ctx.fillStyle = p.color;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.size || 4, 0, Math.PI * 2);
     ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+};
+
+const drawRings = () => {
+  game.rings.forEach((r) => {
+    ctx.globalAlpha = Math.max(0, r.life / r.maxLife);
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+    ctx.stroke();
   });
   ctx.globalAlpha = 1;
 };
@@ -1235,14 +1402,13 @@ window.visualViewport?.addEventListener("resize", resize);
 document.querySelector("#play")?.addEventListener("pointerdown", handleMobileTapZone, { passive: false });
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
-  if (["ArrowUp", "KeyW", "Space"].includes(event.code)) {
-    event.preventDefault();
-    jump();
-  }
-  if (["ArrowDown", "ShiftLeft", "ShiftRight", "KeyS"].includes(event.code)) {
-    event.preventDefault();
-    slide();
-  }
+  const action = KEY_ACTIONS.get(event.code);
+  if (!action) return;
+  event.preventDefault();
+  performAction(action);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && game.running && !game.paused) setPaused(true);
 });
 
 els.playButton.addEventListener("click", () => startLevel(save.highestUnlockedLevel, false));
@@ -1261,6 +1427,7 @@ els.retryButton.addEventListener("click", () => {
 els.menuButton.addEventListener("click", () => {
   game.running = false;
   game.paused = false;
+  els.pauseBadge.classList.add("hidden");
   game.gameOverReason = "";
   els.deathPanel.classList.add("hidden");
   els.startPanel.classList.remove("hidden");
@@ -1268,17 +1435,16 @@ els.menuButton.addEventListener("click", () => {
   renderAll();
 });
 els.pauseButton.addEventListener("click", () => {
-  game.paused = !game.paused;
-  els.pauseButton.textContent = game.paused ? ">" : "II";
+  performAction("pause");
 });
 els.restartButton.addEventListener("click", () => startLevel(game.currentLevel.id, game.endless));
 els.touchJump.addEventListener("pointerdown", (event) => {
   event.preventDefault();
-  jump();
+  performAction("jump");
 }, { passive: false });
 els.touchSlide.addEventListener("pointerdown", (event) => {
   event.preventDefault();
-  slide();
+  performAction("slide");
 }, { passive: false });
 
 resize();
